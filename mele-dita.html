@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Un dito, una mela</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0a0c">
+<style>
+:root{--notte:#0c0a0c;--osso:#ebe4d8;--sangue:#8f0d17;--ombra:#1c171b;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--notte);color:var(--osso);
+  font:17px/1.45 "Avenir Next",Avenir,"Segoe UI",Roboto,"Noto Sans",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+video,canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+video{object-fit:cover;background:var(--notte);opacity:0;filter:grayscale(.6) contrast(1.14) brightness(.8)}
+#buio{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse 75% 60% at 50% 42%,rgba(8,3,5,.12),rgba(6,2,4,.88))}
+body.accesa video{opacity:1}
+video.specchio{transform:scaleX(-1)}
+#scena,#appunti{pointer-events:none}
+button{font:inherit;font-weight:600;color:inherit;border:0;cursor:pointer;min-height:48px;border-radius:24px;padding:0 20px}
+:focus-visible{outline:3px solid #e8b4a8;outline-offset:3px}
+[hidden]{display:none!important}
+
+#avvio{position:fixed;inset:auto 0 0 0;padding:0 24px calc(32px + env(safe-area-inset-bottom));text-align:center}
+#avvio>*{max-width:26em;margin-inline:auto}
+h1{font:400 clamp(38px,11vw,60px)/1.02 Didot,"Bodoni 72","Playfair Display","Noto Serif Display","Noto Serif",Georgia,serif;letter-spacing:-.015em;margin:0 auto 14px;text-wrap:balance}
+p{margin:0 auto 20px;text-wrap:pretty}
+#accendi{display:block;width:100%;background:var(--sangue);color:#fff;min-height:54px;border-radius:27px;font-size:18px}
+#accendi:disabled{background:#4d1a1f}
+#carico{height:6px;border-radius:3px;background:#3a2226;margin:16px auto 0;overflow:hidden}
+#carico i{display:block;height:100%;width:0;background:#d3303b}
+#errore{margin:14px auto 0;font-weight:600;color:#ff9c93}
+#errore:empty{display:none}
+
+#aiuto{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);
+  margin:0;padding:10px 18px;border-radius:22px;background:rgba(12,10,12,.86);font-weight:600;text-align:center}
+#aiuto:empty{display:none}
+#comandi{position:fixed;inset:auto 0 0 0;display:flex;justify-content:center;gap:10px;padding:12px 16px calc(18px + env(safe-area-inset-bottom))}
+#comandi button{background:rgba(12,10,12,.86)}
+#comandi button[aria-pressed=true]{background:var(--osso);color:var(--notte)}
+
+#pensiero{position:fixed;left:12px;bottom:calc(142px + env(safe-area-inset-bottom));width:min(232px,calc(100vw - 24px));padding:12px 14px;border-radius:14px;
+  background:rgba(12,10,12,.86);font-size:14px;line-height:1.35}
+#pensiero dl{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;margin:0;align-items:center}
+#pensiero dt{color:#b3a89e}
+#pensiero dd{margin:0;font-weight:600;text-align:right}
+#pensiero .barra{position:relative;height:10px;border-radius:5px;background:#3b3236;overflow:hidden}
+#pensiero .barra i{position:absolute;inset:0;background:#d3303b;transform-origin:left;transform:scaleX(0)}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<div id="buio"></div>
+<canvas id="scena"></canvas>
+<canvas id="appunti" hidden></canvas>
+
+<section id="avvio">
+  <h1>Un dito, una mela</h1>
+  <p>Alza due dita e sono tre, alza tre dita e sono cinque. Pugno o mano aperta: spariscono. Il video resta sul telefono.</p>
+  <button id="accendi">Accendi la fotocamera</button>
+  <div id="carico" hidden><i></i></div>
+  <p id="errore" role="alert"></p>
+</section>
+
+<p id="aiuto" role="status"></p>
+<div id="comandi" hidden>
+  <button id="ragiona" aria-pressed="false">Mostra il ragionamento</button>
+  <button id="gira" hidden>Gira</button>
+</div>
+<div id="pensiero" hidden>
+  <dl>
+    <dt>Testa</dt><dd id="pTesta">–</dd>
+    <dt>Pollice</dt><dd class="barra"><i></i></dd>
+    <dt>Indice</dt><dd class="barra"><i></i></dd>
+    <dt>Medio</dt><dd class="barra"><i></i></dd>
+    <dt>Anulare</dt><dd class="barra"><i></i></dd>
+    <dt>Mignolo</dt><dd class="barra"><i></i></dd>
+    <dt>Mano</dt><dd id="pMano">–</dd>
+    <dt>Mele</dt><dd id="pMela">–</dd>
+  </dl>
+</div>
+
+<script>
+/* ======================================================================
+   IL RAGIONAMENTO, IN QUATTRO PASSI
+
+   1. TESTA  (elemento fisso)   dove si trova, quanto è grande, com'è inclinata
+   2. MANO   (comando)          per ogni dito: è alzato o piegato? → si contano
+   3. DECISIONE                 quante dita → quante mele (tabella MELE)
+   4. OGGETTI (variabile)       le mele, disposte a corona sopra l'ancora
+   ====================================================================== */
+
+const MELE = { 0: 0, 1: 1, 2: 3, 3: 5, 4: 0, 5: 0 };       // dita alzate → mele
+const CORONA = {                                           // misure in larghezze del viso
+  1: { raggio: 0, mela: 0.40 }, 3: { raggio: 0.62, mela: 0.275 }, 5: { raggio: 0.84, mela: 0.24 },
+  distanza: 0.28, inclinazione: 0.32, orbita: 0.6, giriAlSecondo: 0.42
+};
+const SOGLIE = {
+  alzato: 0.72, piegato: 0.45,      // sopra = dito alzato, sotto = piegato, in mezzo non si decide
+  pollice: 0.60,                    // il pollice conta solo se è ben staccato dalla mano
+  conferma: 220,                    // ms: aprendo tre dita si passa da uno e due, quindi si aspetta un attimo
+  testaPersa: 500
+};
+
+const $ = id => document.getElementById(id);
+const video = $('video'), scena = $('scena'), appunti = $('appunti');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const piu = (a, b, k) => ({ x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k });
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const len = a => Math.sqrt(dot(a, a));
+const norm = a => { const l = len(a) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
+const finito = (...v) => v.every(Number.isFinite);
+
+/* ------------------------------ 1. TESTA ------------------------------
+   La rete trova 478 punti sul viso, ma nessuno sta sui capelli: la cima
+   della testa va calcolata. Ne bastano 4: fronte (10), mento (152) e i due
+   lati (234, 454). Da questi si ricavano tre direzioni: "su", "destra" e
+   "avanti" (dove punta il naso). La cima sta un po' sopra la fronte e un
+   po' più indietro. Seguendo queste direzioni, e non la verticale dello
+   schermo, l'ancora resta attaccata anche se pieghi o giri la testa.     */
+const CRANIO = { sopra: 0.30, dietro: 0.42 };
+
+function leggiTesta(punti, W, H) {
+  const P = i => ({ x: punti[i].x * W, y: punti[i].y * H, z: (punti[i].z || 0) * W });
+  const fronte = P(10), mento = P(152), latoA = P(234), latoB = P(454);
+  const asse = sub(fronte, mento), altezza = len(asse), su = norm(asse);
+  let destra = sub(latoB, latoA); const larghezza = len(destra);
+  destra = norm(piu(destra, su, -dot(destra, su)));
+  const avanti = cross(destra, su);                       // z negativa = verso la fotocamera
+  if (!(altezza > 8 && larghezza > 8)) return null;
+  const cima = piu(piu(fronte, su, altezza * CRANIO.sopra), avanti, -larghezza * CRANIO.dietro);
+  return { cima, su, avanti, larghezza, mento, fronte };
+}
+
+/* ------------------------------- 2. MANO ------------------------------
+   La rete trova 21 punti. Per ogni dito si fanno due domande:
+   a) è dritto?      distanza in linea d'aria tra nocca e punta, divisa per
+                     la lunghezza del dito: 1 = dritto, 0.3 = arrotolato
+   b) è lontano dal polso?  in un pugno le punte tornano verso il palmo
+   La media delle due è "apertura": 0 = piegato, 1 = steso. Si usano le
+   distanze in 3D, quindi vale con la mano girata, inclinata o lontana.
+   Il pollice si piega in un altro verso, quindi ha una misura sua.        */
+const DITA = { indice: [5, 6, 7, 8], medio: [9, 10, 11, 12], anulare: [13, 14, 15, 16], mignolo: [17, 18, 19, 20] };
+
+function aperturaDito(p, [nocca, meta, giuntura, punta]) {
+  const d = (a, b) => len(sub(p[a], p[b]));
+  const lungo = d(nocca, meta) + d(meta, giuntura) + d(giuntura, punta) || 1;
+  const dritto = clamp((d(nocca, punta) / lungo - 0.45) / (0.92 - 0.45), 0, 1);
+  const lontano = clamp((d(0, punta) / (d(0, meta) || 1) - 0.80) / (1.22 - 0.80), 0, 1);
+  return (dritto + lontano) / 2;
+}
+function aperturaPollice(p) {                // lontano dalla nocca dell'indice, e dritto
+  const d = (a, b) => len(sub(p[a], p[b])), palmo = d(0, 9) || 1;
+  return Math.min(clamp((d(4, 5) / palmo - .42) / (.66 - .42), 0, 1), clamp((d(2, 4) / (d(2, 3) + d(3, 4) || 1) - .80) / (.95 - .80), 0, 1));
+}
+function leggiMano(p) {
+  const dita = [aperturaPollice(p), ...Object.values(DITA).map(d => aperturaDito(p, d))];
+  const su = dita.map((v, i) => i === 0 ? v > SOGLIE.pollice : v > SOGLIE.alzato ? true : v < SOGLIE.piegato ? false : null);
+  if (su.includes(null)) return { dita, quante: null };
+  const lunghe = su[1] + su[2] + su[3] + su[4];
+  // "tre" si fa con indice-medio-anulare oppure, all'italiana, con pollice-indice-medio: valgono entrambi.
+  // Con l'anulare alzato il pollice non si conta, perché spesso resta un po' fuori da solo.
+  return { dita, quante: lunghe + (su[0] && !su[3] ? 1 : 0) };
+}
+
+/* ----------------------------- 3. DECISIONE ---------------------------
+   Il numero conta solo se resta uguale per SOGLIE.conferma. Se un dito è
+   a metà o la mano esce dall'inquadratura, resta l'ultimo numero letto.   */
+const gesto = { dita: 0, prova: null, da: 0 };
+
+function decidiGesto(quante, ora) {          // undefined = nessuna mano, null = non si capisce
+  if (quante === undefined || quante === gesto.dita) gesto.prova = null;
+  else if (quante === null) return gesto.dita;
+  else if (quante !== gesto.prova) { gesto.prova = quante; gesto.da = ora; }
+  else if (ora - gesto.da >= SOGLIE.conferma) { gesto.dita = quante; gesto.prova = null; }
+  return gesto.dita;
+}
+
+/* ---------------------- dal video allo schermo ------------------------ */
+let specchio = true;
+const S = { w: 1, h: 1, dpr: 1 };
+function suSchermo(p, W, H) {                // il video riempie lo schermo (cover) ed è a specchio
+  const s = Math.max(S.w / W, S.h / H), x = (p.x - W / 2) * s + S.w / 2;
+  return { x: specchio ? S.w - x : x, y: (p.y - H / 2) * s + S.h / 2, s };
+}
+
+/* ---------------- stato: ancora (fissa) + mele (variabile) ------------- */
+const ancora = { vista: -1e9, pronta: false, meta: null, cx: 0, cy: 0, larg: 100, sx: 0, sy: 1, sz: 0 };
+const corona = { n: 1, voluta: 0, R: 0, r: .4, giro: 0, t: 0, x: 0, y: 0, alto: 0 };
+const mele = Array.from({ length: 5 }, (_, i) => ({ scala: 0, vel: 0, giro: i * 1.9, vg: 3, ang: 0, attesa: 0, attiva: false }));
+let ultimaTesta = null, ultimeMani = [];
+
+function nuovaTesta(t, W, H, ora) {
+  ultimaTesta = t ? { ...t, W, H } : null;
+  if (!t) return;
+  const c = suSchermo(t.cima, W, H);
+  // asse "su" in coordinate schermo: x a specchio, y verso l'alto, z verso chi guarda
+  const su = norm({ x: specchio ? -t.su.x : t.su.x, y: -t.su.y, z: -t.su.z });
+  const m = { cx: c.x, cy: c.y, larg: t.larghezza * c.s, sx: su.x, sy: su.y, sz: su.z };
+  if (!finito(...Object.values(m))) return;
+  ancora.meta = m; ancora.vista = ora;
+}
+const GIRO = Math.PI * 2, piuVicino = a => ((a + Math.PI) % GIRO + GIRO) % GIRO - Math.PI;
+
+function aggiorna(dt, ora) {
+  // l'ancora insegue la testa: ferma se tremola di poco, svelta se ti muovi davvero
+  const m = ancora.meta;
+  if (m) {
+    if (!ancora.pronta) { Object.assign(ancora, m); ancora.pronta = true; }
+    const scarto = Math.hypot(m.cx - ancora.cx, m.cy - ancora.cy) / (m.larg * .4 || 1);
+    const k = 1 - Math.exp(-dt * (7 + 60 * Math.min(1, scarto))), k2 = 1 - Math.exp(-dt * 9);
+    for (const a of ['cx', 'cy']) ancora[a] += (m[a] - ancora[a]) * k;
+    for (const a of ['larg', 'sx', 'sy', 'sz']) ancora[a] += (m[a] - ancora[a]) * k2;
+  }
+  const testa = provino || ora - ancora.vista < SOGLIE.testaPersa, spente = mele.every(q => q.scala < .02);
+  if (!testa && spente) ancora.pronta = false;             // al ritorno riparte dal punto giusto
+  corona.t = (corona.t + dt) % (GIRO * 100);
+  const n = corona.voluta = testa && ancora.pronta ? (provino ? (calmo ? 3 : [1, 3, 5][Math.floor(corona.t / 3) % 3]) : MELE[gesto.dita] ?? 0) : 0;
+  if (n) corona.n = n;
+  const f = CORONA[corona.n], k = spente ? 1 : 1 - Math.exp(-dt * 6);
+  corona.R += (f.raggio - corona.R) * k; corona.r += (f.mela - corona.r) * k;
+  corona.giro = (corona.giro + CORONA.orbita * dt) % GIRO;
+
+  mele.forEach((q, i) => {
+    const posto = i / corona.n * GIRO, su = i < n;
+    if (su && !q.attiva) { q.vg = 16; q.attesa = i * .07; if (q.scala < .02) q.ang = posto; }   // entrano una dopo l'altra
+    q.attiva = su; q.attesa = Math.max(0, q.attesa - dt);
+    if (su) q.ang += piuVicino(posto - q.ang) * (1 - Math.exp(-dt * 6));
+    const c = su && q.attesa <= 0;
+    for (let j = 0, p = Math.ceil(dt / .008), h = dt / p; j < p; j++) {        // comparsa a molla
+      q.vel += c ? ((1 - q.scala) * 210 - q.vel * 17) * h : ((-.15 - q.scala) * 260 - q.vel * 24) * h;
+      q.scala += q.vel * h; if (q.scala < 0) { q.scala = 0; q.vel = Math.max(0, q.vel); }
+    }
+    q.vg += ((su ? CORONA.giriAlSecondo * GIRO : 20) - q.vg) * (1 - Math.exp(-dt * (su ? 2.6 : 7)));
+    q.giro = (q.giro + q.vg * dt) % GIRO; q.ang %= GIRO;
+  });
+}
+function guardia() {          // rete di sicurezza: se un numero impazzisce si riparte da uno stato valido
+  mele.forEach(q => { if (!finito(q.scala, q.vel, q.giro, q.vg, q.ang)) Object.assign(q, { scala: 0, vel: 0, giro: 0, vg: 3, ang: 0 }); });
+  if (!finito(corona.R, corona.r, corona.giro, corona.t)) Object.assign(corona, { R: 0, r: .4, giro: 0, t: 0 });
+  if (!finito(ancora.cx, ancora.cy, ancora.larg, ancora.sx, ancora.sy, ancora.sz)) ancora.pronta = false;
+}
+
+/* ------------------------------ 4. OGGETTO ----------------------------
+   La mela: un profilo fatto ruotare, con le due conche e i cinque lobi.
+   Buccia, puntini e riflessi li calcola la scheda grafica.               */
+function superficie(nu, nv, f) {            // da una funzione (u,v) → punto a una maglia con le normali
+  const pos = [], nor = [], uv = [], idx = [], e = 1e-3;
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const u = i / nu, v = j / nv, p = f(u, v);
+    const v0 = clamp(v, .004, .996), a = sub(f(u + e, v0), f(u - e, v0)), b = sub(f(u, v0 + e), f(u, v0 - e));
+    const n = norm(cross(b, a));
+    pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uv.push(u, v);
+    if (i < nu && j < nv) { const o = j * (nu + 1) + i; idx.push(o, o + nu + 1, o + 1, o + 1, o + nu + 1, o + nu + 2); }
+  }
+  return { pos, nor, uv, idx };
+}
+function formaMela(u, v) {
+  const a = u * Math.PI * 2, f = v * Math.PI, s = Math.sin(f), c = Math.cos(f), g = x => Math.exp(-x * x);
+  let r = 1 - .50 * g(f / .40) - .30 * g((Math.PI - f) / .34);
+  r *= 1 + .026 * Math.cos(a * 5) * (g((Math.PI - f) / .75) + .35 * g((f - .55) / .45)) + .018 * Math.cos(a + .6) * s;
+  const largo = 1.03 + .07 * c - .05 * c * c;
+  return { x: Math.cos(a) * s * r * largo, y: c * r * .97, z: Math.sin(a) * s * r * largo };
+}
+const curvaPicciolo = t => ({ x: .02 + .17 * t * t, y: .36 + .80 * t, z: .05 * Math.sin(t * 3) });
+function formaPicciolo(u, v) {
+  const c = curvaPicciolo(v), a = u * Math.PI * 2, r = v > .985 ? 0 : .036 + .022 * v * v * v + .02 * Math.exp(-v * 9);
+  const n = 1 + .16 * Math.cos(a * 5 + v * 4);           // nervature del picciolo
+  return { x: c.x + Math.cos(a) * r * n, y: c.y, z: c.z + Math.sin(a) * r * n };
+}
+
+const gl = scena.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true })
+        || scena.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
+let prog, U = {}, pezzi = [];
+const VS = `precision highp float; attribute vec3 aPos,aNor; attribute vec2 aUv; uniform mat3 uR; uniform vec2 uC,uS; uniform float uRag,uGrande,uZ;
+varying vec3 vP,vM,vO; varying vec2 vU;
+void main(){ vec3 p=uR*aPos; vM=aNor; vP=p; vO=aPos; vU=aUv;
+  float k=1./(1.-p.z*.15); vec2 s=uC+vec2(p.x,-p.y)*uRag*k;
+  gl_Position=vec4(s.x/uS.x*2.-1.,1.-s.y/uS.y*2.,-(p.z*uGrande+uZ)*.35,1.); }`;
+const FS = `precision highp float; varying vec3 vP,vM,vO; varying vec2 vU; uniform mat3 uR; uniform int uPezzo; uniform vec3 uLuce; uniform float uLato,uFondo,uSeme;
+float h(vec3 p){ p=fract(p*.3183+vec3(.1,.2,.3)); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
+  return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float finestra(vec3 r,vec3 d,vec2 g,float m){      // riflesso di una finestra alta e stretta, a quattro vetri
+  vec3 a=normalize(cross(vec3(0,1,0),d)),b=cross(d,a); float z=dot(r,d); if(z<=0.) return 0.;
+  vec2 q=vec2(dot(r,a),dot(r,b))/z; float alto=g.y-q.x*q.x*1.4; q=abs(q);
+  return (1.-smoothstep(g.x-m,g.x+m,q.x))*(1.-smoothstep(alto-m,alto+m,q.y))*smoothstep(0.,.022+m*.3,q.x)*smoothstep(0.,.022+m*.3,q.y); }
+vec4 puntini(vec2 g,float f,float s,float r0){     // xy = posizione nella cella, z = distanza, w = caso
+  vec2 q=vUv(g,f); vec2 c=floor(q); c.x=mod(c.x,g.x); vec2 o=.3+.4*vec2(h(vec3(c,1.+uSeme)),h(vec3(c,7.+uSeme))),w=(fract(q)-o)*vec2(max(s,.2),1.); return vec4(w,length(w),h(vec3(c,3.+uSeme))); }
+void main(){
+  vec3 m=normalize(vM),v=normalize(vec3(-vP.xy*.15,1.)),col; float lucido=1.,occ=1.,goccia=0.,bordo=1.; if(dot(uR*m,v)<0.) m=-m;
+  float f=vU.y,a=vU.x*6.28318,s=sin(f*3.14159); vec3 g=vec3(cos(a),sin(a),0.);
+  if(uPezzo==0){
+    // buccia: rosso quasi nero, con venature che seguono i meridiani
+    vec3 o=vO+uSeme*3.; float macchia=n3(o*1.6+4.)*.65+n3(o*4.3)*.35;
+    float strie=n3(vec3(g.xy*12.,f*2.+uSeme))*.5+n3(vec3(g.xy*31.,f*3.5+uSeme))*.32+n3(vec3(g.xy*74.,f*7.))*.18;
+    col=mix(vec3(.030,.001,.004),vec3(.235,.006,.013),smoothstep(.22,.78,macchia));
+    col=mix(col,vec3(.46,.018,.018),smoothstep(.52,.88,strie)*.62); col*=.72+.5*strie;
+    float conca=exp(-pow(f/.135,2.)),fondo=exp(-pow((1.-f)/.11,2.));
+    col=mix(col,vec3(.30,.13,.028),clamp((conca*.85+fondo*.6)*(.35+.9*strie),0.,.85)); col=mix(col,vec3(.055,.030,.012),exp(-pow(f/.062,2.))*.9);
+    vec4 l=puntini(vec2(46.,23.),f,s,0.); float r=.045+.055*l.w; col=mix(col,vec3(.56,.27,.15),(1.-smoothstep(r*.45,r,l.z))*.60*smoothstep(.3,.7,s));
+    l=puntini(vec2(104.,52.),f,s,0.); col=mix(col,vec3(.42,.13,.08),(1.-smoothstep(.06,.15,l.z))*.42*step(.45,l.w)*smoothstep(.3,.7,s));
+    // graffi sottili e un'ombra di usura
+    float graffio=smoothstep(.985,1.,1.-abs(n3(vec3(o.xy*2.4,o.z*2.4+9.))-.5)*1.6)*smoothstep(.55,.75,n3(o*2.1+20.)); col=mix(col,vec3(.30,.10,.06),graffio*.35);
+    vec3 e=vec3(.02,0.,0.),q=o*7.; m=normalize(m-.030*vec3(n3(q+e.xyy*7.)-n3(q-e.xyy*7.),n3(q+e.yxy*7.)-n3(q-e.yxy*7.),n3(q+e.yyx*7.)-n3(q-e.yyx*7.))/.28);
+    // gocce d'acqua in rilievo
+    vec4 d=puntini(vec2(24.,12.),f,s,0.); float R=(.07+.20*fract(d.w*7.3))*step(.56,d.w)*smoothstep(.30,.60,s); 
+    if(R>.02){ vec3 T=vec3(-g.y,0.,g.x),B=normalize(cross(m,T)); if(B.y>0.) B=-B; float t=d.z/R;
+      bordo=1.-.55*(1.-smoothstep(1.,1.28,t))*smoothstep(.9,1.,t); goccia=1.-smoothstep(.90,1.,t);
+      m=normalize(m+(T*d.x+B*d.y)/R*1.15*goccia); col*=mix(1.,.55+1.25*smoothstep(-.6,.9,d.y/R),goccia); }
+    occ=mix(.12,1.,smoothstep(.02,.17,f))*mix(.35,1.,smoothstep(0.,.12,1.-f));
+  } else {
+    float fibra=n3(vec3(vU.x*16.,vU.y*9.,2.)); col=mix(vec3(.022,.012,.007),vec3(.13,.075,.035),fibra*fibra); col=mix(col,vec3(.17,.11,.06),smoothstep(.90,1.,vU.y)*.8);
+    lucido=.18; occ=mix(.15,1.,smoothstep(.0,.35,vU.y));
+  }
+  vec3 n=normalize(uR*m); float nv=max(dot(n,v),0.);
+  vec3 L=normalize(vec3(.62*uLato,.74,.58)),R=reflect(-v,n); float nl=dot(n,L),dif=smoothstep(-.12,1.,nl); dif*=dif;
+  float fr=.04+.96*pow(1.-nv,5.),lato=.5+.5*n.x*uLato;
+  vec3 c=col*(uLuce*(dif*2.05+.10+.07*n.y)*occ+vec3(.16,.01,.01)*smoothstep(-.5,.1,nl)*(1.-smoothstep(.1,.5,nl)));
+  float luci=finestra(R,normalize(vec3(.66*uLato,.50,.72)),vec2(.17,.46),.02)*.95+finestra(R,normalize(vec3(-.98*uLato,.22,.34)),vec2(.10,.60),.07)*.34;
+  luci+=pow(max(dot(n,normalize(L+v)),0.),mix(70.,240.,goccia))*mix(.10,1.5,goccia);
+  c+=uLuce*vec3(.90,.96,1.06)*occ*lucido*(luci+fr*mix(.02,.42,smoothstep(-.3,.8,R.y)));
+  float orlo=pow(1.-nv,3.2);                        // controluce: freddo da una parte, rosso dall'altra
+  c+=occ*(lucido*.6+.4)*orlo*(vec3(.42,.54,.72)*smoothstep(.45,.95,lato)*.85+vec3(.85,.05,.05)*smoothstep(.45,.95,1.-lato)*.75);
+  c*=bordo*uFondo; c=c*(1.+c*.10)/(1.+c*.52); gl_FragColor=vec4(pow(max(c,0.),vec3(.4545)),1.); }`.replace('vUv(g,f)', 'vec2(vU.x*g.x+step(1.,mod(floor(f*g.y),2.))*.5,f*g.y)');
+
+function preparaScena() {
+  const sh = (tipo, src) => {
+    const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s;
+  };
+  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  ['aPos', 'aNor', 'aUv'].forEach((n, i) => gl.bindAttribLocation(prog, i, n));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  for (const n of ['uR', 'uC', 'uS', 'uRag', 'uGrande', 'uZ', 'uPezzo', 'uLuce', 'uLato', 'uFondo', 'uSeme']) U[n] = gl.getUniformLocation(prog, n);
+  const buf = (dove, dati) => { const b = gl.createBuffer(); gl.bindBuffer(dove, b); gl.bufferData(dove, dati, gl.STATIC_DRAW); return b; };
+  pezzi = [superficie(120, 92, formaMela), superficie(20, 28, formaPicciolo)].map(m => ({
+    pos: buf(gl.ARRAY_BUFFER, new Float32Array(m.pos)), nor: buf(gl.ARRAY_BUFFER, new Float32Array(m.nor)),
+    uv: buf(gl.ARRAY_BUFFER, new Float32Array(m.uv)), idx: buf(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(m.idx)), n: m.idx.length }));
+  gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
+}
+
+const ambiente = { r: 1, g: 1, b: 1, lato: -1 };       // colore e direzione della luce, letti dal video
+const mini = document.createElement('canvas'); mini.width = 8; mini.height = 4;
+const mctx = mini.getContext('2d', { willReadFrequently: true });
+function leggiLuce() {
+  if (video.readyState < 2) return;
+  mctx.drawImage(video, 0, 0, 8, 4);
+  const d = mctx.getImageData(0, 0, 8, 4).data; let r = 0, g = 0, b = 0, sx = 0, dx = 0;
+  for (let i = 0; i < 32; i++) {
+    const R = d[i * 4], V = d[i * 4 + 1], B = d[i * 4 + 2], l = R + V + B; r += R; g += V; b += B;
+    if (i % 8 < 4) sx += l; else dx += l;
+  }
+  const m = (r + g + b) / 3 || 1, forza = clamp(.62 + m / (32 * 255) * .85, .62, 1.15), k = .35;
+  const verso = clamp((dx - sx) / (dx + sx + 1) * 6, -1, 1) * (specchio ? -1 : 1), lato = verso >= 0 ? 1 : -1;
+  ambiente.r += (forza * (1 - k + k * clamp(r / m, .6, 1.4)) - ambiente.r) * .3;
+  ambiente.g += (forza * (1 - k + k * clamp(g / m, .6, 1.4)) - ambiente.g) * .3;
+  ambiente.b += (forza * (1 - k + k * clamp(b / m, .6, 1.4)) - ambiente.b) * .3;
+  ambiente.lato += (Math.abs(verso) > .25 ? lato - ambiente.lato : 0) * .15;
+}
+
+let buio = 0;
+function disegnaMele() {
+  gl.viewport(0, 0, scena.width, scena.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const v = provino ? 0 : Math.min(1, Math.max(...mele.map(q => q.scala)));       // con le mele la stanza si fa scura
+  if (Math.abs(v - buio) > .015 || (v === 0 && buio)) { buio = v; $('buio').style.opacity = v; }
+  if (!ancora.pronta) return;
+  const { R, r } = corona, l = ancora.larg, z = { x: 0, y: 0, z: 1 }, tilt = CORONA.inclinazione;
+  const su = norm({ x: ancora.sx, y: ancora.sy, z: 0 }), Y = norm({ x: ancora.sx, y: ancora.sy, z: ancora.sz * .5 + tilt }), X = norm(cross(Y, z)), Z = cross(X, Y);
+  const alza = (CORONA.distanza + r * .95 + R * .34) * l;
+  corona.x = provino ? ancora.cx : ancora.cx + su.x * alza; corona.y = provino ? ancora.cy : ancora.cy - su.y * alza; corona.alto = corona.y - (R * .3 + r) * l;
+  const lista = mele.map((q, i) => {
+    if (q.scala < .01) return null;
+    const a = corona.giro + q.ang, o = piu(piu({ x: 0, y: 0, z: 0 }, X, Math.cos(a) * R), Z, Math.sin(a) * R), p = 1 / (1 - o.z * .28), t = corona.t + i * 1.7;
+    // ogni mela pende un po' verso l'esterno e oscilla per conto suo
+    const A = norm({ x: Y.x + o.x * .22 + .06 * Math.sin(t * 1.4), y: Y.y, z: Y.z + .05 * Math.cos(t * 1.1) }), B = norm(cross(A, z)), C = cross(B, A), c = Math.cos(q.giro), s = Math.sin(q.giro), D = C;
+    const e = { x: B.x * c - D.x * s, y: B.y * c - D.y * s, z: B.z * c - D.z * s }, g = { x: B.x * s + D.x * c, y: B.y * s + D.y * c, z: B.z * s + D.z * c };
+    return { m: [e.x, e.y, e.z, A.x, A.y, A.z, g.x, g.y, g.z], x: corona.x + o.x * l * p, y: corona.y - o.y * l * p + Math.sin(t * 2) * r * l * .04, rag: r * l * q.scala * p, z: o.z, fondo: R > .05 ? .78 + .22 * (o.z / R * .5 + .5) : 1, i };
+  }).filter(Boolean);
+  if (!lista.length) return;
+  const u = ambiente, media = (u.r + u.g + u.b) / 3;
+  gl.uniform2f(U.uS, S.w, S.h); gl.uniform1f(U.uGrande, r); gl.uniform1f(U.uLato, u.lato);
+  gl.uniform3f(U.uLuce, ...[u.r, u.g, u.b].map(q => .78 + .3 * (q * .4 + media * .6)));
+  pezzi.forEach((p, k) => {
+    gl.uniform1i(U.uPezzo, k);
+    [[p.pos, 3], [p.nor, 3], [p.uv, 2]].forEach(([b, n], j) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(j); gl.vertexAttribPointer(j, n, gl.FLOAT, false, 0, 0); });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idx);
+    for (const q of lista) {
+      gl.uniformMatrix3fv(U.uR, false, q.m); gl.uniform2f(U.uC, q.x, q.y); gl.uniform1f(U.uRag, q.rag); gl.uniform1f(U.uZ, q.z); gl.uniform1f(U.uFondo, q.fondo); gl.uniform1f(U.uSeme, q.i * 1.37);
+      gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_SHORT, 0);
+    }
+  });
+}
+
+/* --------------- "Mostra il ragionamento": cosa vede la pagina --------- */
+const OSSA = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+const parole = n => n === null ? 'non capisco' : n === 0 ? 'pugno' : n === 1 ? '1 dito' : n > 3 ? 'aperta' : n + ' dita';
+const ctx = appunti.getContext('2d');
+let spiega = false;
+function disegnaAppunti(ora) {
+  ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0); ctx.clearRect(0, 0, S.w, S.h); ctx.lineCap = 'round';
+  const linea = (a, b, w, c) => { ctx.lineWidth = w; ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+  const doppia = (a, b, c) => { linea(a, b, 6, 'rgba(0,0,0,.45)'); linea(a, b, 3, c); };
+  const scritta = (s, x, y) => {
+    ctx.font = '600 14px system-ui,sans-serif'; const w = ctx.measureText(s).width + 16;
+    if (x + w > S.w - 6) x -= w + 28; x = clamp(x, 6, Math.max(6, S.w - w - 6));
+    ctx.fillStyle = 'rgba(12,10,12,.86)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y - 13, w, 26, 13) : ctx.rect(x, y - 13, w, 26); ctx.fill();
+    ctx.fillStyle = '#ebe4d8'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(s, x + 8, y + 1);
+  };
+  const testa = ora - ancora.vista < SOGLIE.testaPersa && ultimaTesta;
+  if (testa) {
+    const T = ultimaTesta, p = k => suSchermo(T[k], T.W, T.H), c = { x: ancora.cx, y: ancora.cy };
+    doppia(p('mento'), p('fronte'), '#fff'); doppia(p('fronte'), c, '#fff');
+    const l = ancora.larg, R = corona.R * l; ctx.setLineDash([2, 8]); linea(c, corona, 3, '#fff'); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(corona.x, corona.y, Math.max(R, corona.r * l), R > 8 ? R * .3 : corona.r * l, Math.atan2(ancora.sx, ancora.sy), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#b3151f'; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y, 7, 0, 7); ctx.fill(); ctx.stroke();
+    scritta('ancora: cima della testa', c.x + 14, c.y);
+  }
+  for (const m of ultimeMani) {
+    const q = m.punti.map(p => suSchermo({ x: p.x * m.W, y: p.y * m.H }, m.W, m.H)), col = m.quante === null ? '#e0b24a' : MELE[m.quante] ? '#ff4b57' : '#cfc6ba';
+    for (const [a, b] of OSSA) doppia(q[a], q[b], col);
+    ctx.fillStyle = '#fff'; for (const p of q) { ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, 7); ctx.fill(); }
+    scritta(parole(m.quante), q[0].x + 12, q[0].y + 18);
+  }
+  const m = ultimeMani[0], barre = document.querySelectorAll('#pensiero .barra i');
+  barre.forEach((b, i) => { b.style.transform = `scaleX(${m ? m.dita[i].toFixed(3) : 0})`; });
+  $('pTesta').textContent = testa ? `trovata, ${Math.round(Math.atan2(ancora.sx, ancora.sy) * 180 / Math.PI) || 0}°` : 'non la vedo';
+  $('pMano').textContent = m ? parole(m.quante) : 'non la vedo';
+  $('pMela').textContent = corona.voluta || 'nessuna';
+}
+
+/* ----------------------------- rilevamento ---------------------------- */
+const LIBRERIE = ['https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14', 'https://unpkg.com/@mediapipe/tasks-vision@0.10.14'];
+const MODELLI = {
+  testa: ['https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          'https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/face_landmarker.task'],
+  mano: ['https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+         'https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task']
+};
+let reti = null, caricamento = null;
+const quota = { testa: 0, mano: 0 };
+
+async function scarica(nome) {               // prova gli indirizzi in ordine e tiene una copia sul telefono
+  let cache = null; try { cache = await caches.open('pugno-mela-1'); } catch {}
+  let errore;
+  for (const url of MODELLI[nome]) try {
+    let r = await cache?.match(url), salva = !r;
+    if (!r) r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    const tot = +r.headers.get('content-length') || (nome === 'mano' ? 7.8e6 : 3.8e6), lettore = r.body.getReader(), parti = []; let n = 0;
+    for (;;) { const { done, value } = await lettore.read(); if (done) break; parti.push(value); n += value.length; quota[nome] = Math.min(1, n / tot); avanza(); }
+    const dati = new Uint8Array(n); let o = 0; for (const p of parti) { dati.set(p, o); o += p.length; }
+    if (salva) cache?.put(url, new Response(dati)).catch(() => {});
+    return dati;
+  } catch (e) { errore = e; }
+  throw errore;
+}
+function avanza() { $('carico').firstElementChild.style.width = 100 * (quota.testa * .3 + quota.mano * .6) + '%'; }
+
+async function creaReti(chi) {
+  const opz = (dati, altro) => ({ baseOptions: { modelAssetBuffer: dati.slice(), delegate: chi }, runningMode: 'VIDEO', ...altro });
+  const { lib, file, testa, mano } = creaReti.dati;
+  return {
+    chi,
+    testa: await lib.FaceLandmarker.createFromOptions(file, opz(testa, { numFaces: 1 })),
+    mano: await lib.HandLandmarker.createFromOptions(file, opz(mano, { numHands: 2, minHandDetectionConfidence: .55, minHandPresenceConfidence: .55 }))
+  };
+}
+async function caricaReti() {
+  const [testa, mano, [lib, base]] = await Promise.all([scarica('testa'), scarica('mano'), (async () => {
+    let errore; for (const b of LIBRERIE) try { return [await import(b + '/vision_bundle.mjs'), b]; } catch (e) { errore = e; } throw errore;
+  })()]);
+  creaReti.dati = { lib, testa, mano, file: await lib.FilesetResolver.forVisionTasks(base + '/wasm') };
+  try { reti = await creaReti('GPU'); } catch (e) { console.warn('GPU non disponibile, uso il processore', e); reti = await creaReti('CPU'); }
+}
+
+let fotogramma = -1, turno = 0, costo = 30, marca = 0, guasti = 0;
+function rileva(ora) {
+  if (!reti || video.readyState < 2 || video.currentTime === fotogramma) return;
+  fotogramma = video.currentTime; turno++;
+  const W = video.videoWidth, H = video.videoHeight; if (!W || !H) return;
+  const insieme = costo < 22, inizio = performance.now();  // telefono veloce: testa e mano insieme, se no a turno
+  marca = Math.max(marca + 1, Math.round(ora));
+  try {
+    if (insieme || turno % 2) {
+      const r = reti.testa.detectForVideo(video, marca), p = r.faceLandmarks?.[0];
+      nuovaTesta(p ? leggiTesta(p, W, H) : null, W, H, ora);
+    }
+    if (insieme || !(turno % 2)) nuoveMani(reti.mano.detectForVideo(video, marca), W, H, ora);
+    guasti = 0;
+  } catch (e) {
+    if (++guasti === 5 && reti.chi === 'GPU') { const v = reti; reti = null; creaReti('CPU').then(r => { reti = r; v.testa.close?.(); v.mano.close?.(); }); }
+    else if (guasti > 60) spegni('Il riconoscimento si è bloccato. Ricarica la pagina.');
+  }
+  const ms = (performance.now() - inizio) * (insieme ? 1 : 2);
+  costo += (ms - costo) * .1;
+}
+function nuoveMani(r, W, H, ora) {
+  ultimeMani = (r.landmarks || []).map((punti, i) => {
+    const mondo = r.worldLandmarks?.[i] || punti.map(p => ({ x: p.x * W, y: p.y * H, z: p.z * W }));
+    const palmo = Math.hypot((punti[0].x - punti[9].x) * W, (punti[0].y - punti[9].y) * H, (punti[0].z - punti[9].z) * W);
+    return { punti, W, H, palmo, ...leggiMano(mondo) };
+  }).filter(m => !ultimaTesta || m.palmo > ultimaTesta.larghezza * .3)      // scarta le mani di chi è in fondo alla stanza
+    .sort((a, b) => b.palmo - a.palmo);
+  decidiGesto(ultimeMani[0]?.quante, ora);                    // comanda la mano più vicina
+}
+
+/* ------------------------------- ciclo -------------------------------- */
+let accesa = false, provino = true, lastT = performance.now(), luceT = 0, visti = new Set();
+const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
+function misure() {
+  S.w = innerWidth; S.h = innerHeight; S.dpr = Math.min(2, devicePixelRatio || 1);
+  for (const c of [scena, appunti]) { c.width = Math.round(S.w * S.dpr); c.height = Math.round(S.h * S.dpr); }
+  if (provino) {                              // sulla prima schermata la mela si mostra da sola
+    const alto = $('avvio').getBoundingClientRect().top; ancora.meta = { cx: S.w / 2, cy: alto * .54, larg: Math.min(S.w * .42, alto * .62), sx: .08, sy: 1, sz: 0 }; ancora.pronta = false;
+  }
+}
+function consiglio(ora) {
+  if (!accesa || !reti) return;
+  const testa = ora - ancora.vista < 1500; let t = ''; visti.add(corona.voluta);
+  if (!testa) t = 'Non vedo la testa: inquadrati meglio';
+  else if (corona.voluta && corona.alto < -corona.r * ancora.larg) t = 'Allontanati un po\': le mele escono dallo schermo';
+  else if (!visti.has(1)) t = 'Alza un dito';
+  else if (!visti.has(3)) t = 'Ora due dita';
+  else if (!visti.has(5)) t = 'Ora tre dita';
+  if ($('aiuto').textContent !== t) $('aiuto').textContent = t;
+}
+function ciclo(ora) {
+  requestAnimationFrame(ciclo);
+  const dt = Math.min(.05, Math.max(0, ora - lastT) / 1000); lastT = ora;
+  if (accesa) { rileva(ora); if (ora - luceT > 400) { luceT = ora; leggiLuce(); } }
+  if (dt > 1e-4) aggiorna(calmo && provino ? dt * .15 : dt, ora);
+  guardia(); disegnaMele(); consiglio(ora);
+  if (spiega && accesa) disegnaAppunti(ora);
+}
+
+/* ------------------------------ fotocamera ---------------------------- */
+let flusso = null, lato = 'user';
+const MOTIVI = {
+  NotAllowedError: 'Permesso negato. Tocca il lucchetto accanto all\'indirizzo, consenti la fotocamera e riprova.',
+  NotFoundError: 'Non trovo nessuna fotocamera su questo dispositivo.',
+  NotReadableError: 'La fotocamera è occupata da un\'altra app. Chiudila e riprova.'
+};
+async function accendi() {
+  $('errore').textContent = '';
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $('errore').textContent = 'Da qui la fotocamera non si può usare. Apri la pagina nel browser da un link https, per esempio GitHub Pages.'; return;
+  }
+  $('accendi').disabled = $('gira').disabled = true;
+  try {
+    flusso?.getTracks().forEach(t => t.stop());
+    flusso = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: { ideal: lato }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+    video.srcObject = flusso; await video.play();
+    flusso.getVideoTracks()[0].addEventListener('ended', () => spegni('La fotocamera si è spenta. Riaccendila quando vuoi.'));
+  } catch (e) { spegni(e.name === 'NotAllowedError' && self !== top ? 'Qui la fotocamera è bloccata. Apri la pagina in Chrome da un link https (GitHub Pages).' : MOTIVI[e.name] || 'La fotocamera non parte (' + e.name + '). Ricarica la pagina e riprova.'); return; }
+  try {
+    if (!reti) { $('accendi').textContent = 'Scarico il riconoscimento…'; $('carico').hidden = false; await (caricamento ||= caricaReti()); }
+  } catch (e) {
+    console.error(e); caricamento = null;
+    spegni('Non riesco a scaricare il riconoscimento. Controlla la connessione e riprova.'); return;
+  }
+  specchio = lato === 'user'; video.classList.toggle('specchio', specchio);
+  accesa = true; provino = false; fotogramma = -1;
+  Object.assign(gesto, { dita: 0, prova: null }); Object.assign(ancora, { meta: null, vista: -1e9, pronta: false });
+  mele.forEach(q => Object.assign(q, { scala: 0, vel: 0, attiva: false })); visti.clear(); ultimaTesta = null; ultimeMani = [];
+  document.body.classList.add('accesa'); $('avvio').hidden = true; $('comandi').hidden = false; $('carico').hidden = true;
+  $('accendi').textContent = 'Accendi la fotocamera'; $('accendi').disabled = $('gira').disabled = false;
+  const tutte = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  $('gira').hidden = tutte.filter(d => d.kind === 'videoinput').length < 2;
+}
+function spegni(messaggio) {
+  accesa = false; provino = true; flusso?.getTracks().forEach(t => t.stop()); flusso = null;
+  document.body.classList.remove('accesa'); $('avvio').hidden = false; $('comandi').hidden = true; $('carico').hidden = true;
+  $('aiuto').textContent = ''; mostraRagionamento(false);
+  $('accendi').textContent = 'Accendi la fotocamera'; $('accendi').disabled = $('gira').disabled = false; $('errore').textContent = messaggio; misure();
+}
+function mostraRagionamento(si) {
+  spiega = si; $('pensiero').hidden = appunti.hidden = !si; $('ragiona').setAttribute('aria-pressed', si);
+  $('ragiona').textContent = si ? 'Nascondi il ragionamento' : 'Mostra il ragionamento';
+}
+
+$('accendi').onclick = accendi;
+$('gira').onclick = () => { lato = lato === 'user' ? 'environment' : 'user'; accendi(); };
+$('ragiona').onclick = () => mostraRagionamento(!spiega);
+addEventListener('resize', misure);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && accesa) video.play().catch(() => {}); });
+scena.addEventListener('webglcontextlost', e => e.preventDefault());
+scena.addEventListener('webglcontextrestored', () => location.reload());
+
+if (gl) { preparaScena(); misure(); requestAnimationFrame(ciclo); }
+else { $('accendi').disabled = true; $('errore').textContent = 'Questo browser è troppo vecchio per la pagina. Prova con Chrome o Safari aggiornati.'; }
+</script>
+</body>
+</html>
